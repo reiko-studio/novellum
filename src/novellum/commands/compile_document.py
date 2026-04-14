@@ -51,6 +51,10 @@ def compile_command(
     try:
         with time_status(f"latexmk {display_target}", logger):
             subprocess.run(command, check=True, cwd=command_cwd)
+        if source_path.name == "stitched.tex" and _should_force_stitched_bibliography_refresh(source_path):
+            logger.info("Detected stale stitched bibliography state; forcing a fresh latexmk pass.")
+            with time_status(f"latexmk -g {display_target}", logger):
+                subprocess.run(_force_latexmk(command), check=True, cwd=command_cwd)
     except subprocess.CalledProcessError as error:
         if source_path.name == "stitched.tex":
             message = _diagnose_stitched_compile_failure(workspace, source_path)
@@ -124,6 +128,35 @@ def _build_latexmk_command(
         str(source_path.relative_to(workspace_root)),
         str(build_dir.relative_to(workspace_root)),
     )
+
+
+def _force_latexmk(command: list[str]) -> list[str]:
+    """Return a latexmk command that forces a full rebuild."""
+
+    return [command[0], *command[1:3], "-g", *command[3:]]
+
+
+def _should_force_stitched_bibliography_refresh(source_path: Path) -> bool:
+    """Detect stitched bibliography artifacts that are obviously stale."""
+
+    aux_path = source_path.with_suffix(".aux")
+    if not aux_path.exists():
+        return False
+
+    aux_text = aux_path.read_text(encoding="utf-8")
+    if "\\citation{" not in aux_text or "\\bibdata{" not in aux_text or "\\bibstyle{" not in aux_text:
+        return False
+
+    bbl_path = source_path.with_suffix(".bbl")
+    if not bbl_path.exists() or bbl_path.stat().st_size == 0:
+        return True
+
+    blg_path = source_path.with_suffix(".blg")
+    if not blg_path.exists():
+        return False
+
+    blg_text = blg_path.read_text(encoding="utf-8")
+    return "I found no \\bibdata command" in blg_text or "I found no \\bibstyle command" in blg_text
 
 
 def _diagnose_stitched_compile_failure(workspace, source_path: Path) -> str | None:

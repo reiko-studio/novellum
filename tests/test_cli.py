@@ -1665,6 +1665,52 @@ def test_compile_command_can_target_stitched_document(tmp_path: Path, monkeypatc
     assert "Compiled build/stitched.tex into build" in output.getvalue()
 
 
+def test_compile_command_forces_refresh_for_stale_stitched_bibliography(tmp_path: Path, monkeypatch) -> None:
+    """``compile stitched`` should force a rerun when bibliography artifacts are stale."""
+
+    with redirect_stdout(io.StringIO()):
+        main(["init", str(tmp_path)])
+    build_dir = tmp_path / "build"
+    (build_dir / "stitched.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+    (build_dir / "stitched.aux").write_text(
+        "\\citation{alpha}\n\\bibstyle{plainnat}\n\\bibdata{../bibliography/references}\n",
+        encoding="utf-8",
+    )
+    (build_dir / "stitched.bbl").write_text("", encoding="utf-8")
+
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str], check: bool, cwd: Path) -> None:
+        commands.append(command)
+
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/latexmk" if name == "latexmk" else None)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    output = io.StringIO()
+    with redirect_stdout(output):
+        exit_code = main(["compile", "stitched", "--cwd", str(tmp_path)])
+
+    assert exit_code == 0
+    assert commands == [
+        [
+            "/usr/bin/latexmk",
+            "-pdf",
+            "-interaction=nonstopmode",
+            "-output-directory=.",
+            "stitched.tex",
+        ],
+        [
+            "/usr/bin/latexmk",
+            "-pdf",
+            "-interaction=nonstopmode",
+            "-g",
+            "-output-directory=.",
+            "stitched.tex",
+        ],
+    ]
+    assert "Detected stale stitched bibliography state" in output.getvalue()
+
+
 def test_compile_command_reports_missing_latexmk(tmp_path: Path, monkeypatch) -> None:
     """``compile`` should fail cleanly when ``latexmk`` is unavailable."""
 
