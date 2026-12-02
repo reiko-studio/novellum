@@ -316,7 +316,63 @@ def test_render_stitched_document_inserts_parts_when_note_type_changes(tmp_path:
 
     assert rendered.count(r"\part{Concept}") == 2
     assert rendered.count(r"\part{Proof}") == 1
-    assert rendered.count(r"\clearpage") >= 3
+    assert rendered.count(r"\clearpage") == 3
     assert rendered.index(r"\part{Concept}") < rendered.index("% note: alpha")
     assert rendered.index(r"\part{Proof}") < rendered.index("% note: beta")
     assert rendered.rindex(r"\part{Concept}") < rendered.index("% note: gamma")
+
+
+def test_render_stitched_document_keeps_same_part_notes_on_one_page(tmp_path: Path) -> None:
+    """Notes in the same stitched part should not force a page break."""
+
+    workspace = init_workspace(tmp_path)
+    alpha = Note(
+        path=tmp_path / "notes" / "concept" / "alpha.tex",
+        metadata=NoteMetadata(
+            id="alpha",
+            title="Alpha",
+            note_type="concept",
+            created="2026-04-03T00:00:00Z",
+            updated="2026-04-03T00:00:00Z",
+        ),
+        body="\\section{Alpha}",
+        links=[],
+    )
+    beta = Note(
+        path=tmp_path / "notes" / "concept" / "beta.tex",
+        metadata=NoteMetadata(
+            id="beta",
+            title="Beta",
+            note_type="concept",
+            created="2026-04-03T00:00:00Z",
+            updated="2026-04-03T00:00:00Z",
+        ),
+        body="\\section{Beta}",
+        links=[],
+    )
+    gamma = Note(
+        path=tmp_path / "notes" / "proof" / "gamma.tex",
+        metadata=NoteMetadata(
+            id="gamma",
+            title="Gamma",
+            note_type="proof",
+            created="2026-04-03T00:00:00Z",
+            updated="2026-04-03T00:00:00Z",
+        ),
+        body="\\section{Gamma}",
+        links=[],
+    )
+
+    rendered = render_stitched_document(
+        workspace,
+        [alpha, beta, gamma],
+        title="Bundle",
+        notes_by_id={"alpha": alpha, "beta": beta, "gamma": gamma},
+        aliases={},
+    )
+
+    alpha_index = rendered.index("% note: alpha")
+    beta_index = rendered.index("% note: beta")
+    proof_part_index = rendered.index(r"\part{Proof}")
+    assert r"\clearpage" not in rendered[alpha_index:beta_index]
+    assert r"\clearpage" in rendered[beta_index:proof_part_index]

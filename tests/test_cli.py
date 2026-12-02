@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 
 from novellum.cli import main
+from novellum.commands.watch_document import WatchSnapshot
 
 
 def write_note(path: Path, text: str) -> None:
@@ -1860,6 +1861,126 @@ def test_open_command_reports_missing_viewer(tmp_path: Path, monkeypatch) -> Non
 
     assert exit_code == 1
     assert "No PDF viewer found" in error_output.getvalue()
+
+
+def test_watch_command_rebuilds_stitched_output_when_files_change(tmp_path: Path, monkeypatch) -> None:
+    """``watch`` should stitch+compile once up front and again after a change."""
+
+    with redirect_stdout(io.StringIO()):
+        main(["init", str(tmp_path)])
+
+    write_note(
+        tmp_path / "notes" / "concept" / "alpha.tex",
+        """% novellum:begin
+% id: alpha
+% title: Alpha
+% type: concept
+% created: 2026-04-03T00:00:00Z
+% updated: 2026-04-03T00:00:00Z
+% novellum:end
+
+\\section{Alpha}
+""",
+    )
+
+    snapshots = iter(
+        [
+            WatchSnapshot(entries={tmp_path / "notes" / "concept" / "alpha.tex": 1}),
+            WatchSnapshot(entries={tmp_path / "notes" / "concept" / "alpha.tex": 1}),
+            WatchSnapshot(entries={tmp_path / "notes" / "concept" / "alpha.tex": 2}),
+            WatchSnapshot(entries={tmp_path / "notes" / "concept" / "alpha.tex": 2}),
+        ]
+    )
+    calls: list[tuple[str, object]] = []
+
+    def fake_snapshot(_workspace) -> WatchSnapshot:
+        try:
+            return next(snapshots)
+        except StopIteration as error:
+            raise KeyboardInterrupt() from error
+
+    def fake_sleep(_seconds: float) -> None:
+        return None
+
+    def fake_stitch(**kwargs) -> int:
+        calls.append(("stitch", kwargs["references"]))
+        return 0
+
+    def fake_compile(*, target: str, cwd: Path) -> int:
+        calls.append(("compile", target))
+        return 0
+
+    monkeypatch.setattr("novellum.commands.watch_document.collect_watch_snapshot", fake_snapshot)
+    monkeypatch.setattr("novellum.commands.watch_document.time.sleep", fake_sleep)
+    monkeypatch.setattr("novellum.commands.watch_document.stitch_command", fake_stitch)
+    monkeypatch.setattr("novellum.commands.watch_document.compile_command", fake_compile)
+
+    output = io.StringIO()
+    with redirect_stdout(output):
+        exit_code = main(["watch", "alpha", "--no-interactive", "--interval", "0.01", "--cwd", str(tmp_path)])
+
+    assert exit_code == 0
+    assert calls == [
+        ("stitch", ["alpha"]),
+        ("compile", "stitched"),
+        ("stitch", ["alpha"]),
+        ("compile", "stitched"),
+    ]
+    assert "Detected changes in notes/concept/alpha.tex" in output.getvalue()
+    assert "Stopped watcher." in output.getvalue()
+
+
+def test_watch_command_can_watch_workspace_and_open_pdf_once(tmp_path: Path, monkeypatch) -> None:
+    """``watch --workspace --open`` should compile the root document and open once."""
+
+    with redirect_stdout(io.StringIO()):
+        main(["init", str(tmp_path)])
+
+    snapshots = iter([WatchSnapshot(entries={}), WatchSnapshot(entries={})])
+    compile_calls: list[str] = []
+    open_calls: list[str] = []
+
+    def fake_snapshot(_workspace) -> WatchSnapshot:
+        try:
+            return next(snapshots)
+        except StopIteration as error:
+            raise KeyboardInterrupt() from error
+
+    def fake_sleep(_seconds: float) -> None:
+        return None
+
+    def fake_compile(*, target: str, cwd: Path) -> int:
+        compile_calls.append(target)
+        return 0
+
+    def fake_open(*, target: str, cwd: Path) -> int:
+        open_calls.append(target)
+        return 0
+
+    monkeypatch.setattr("novellum.commands.watch_document.collect_watch_snapshot", fake_snapshot)
+    monkeypatch.setattr("novellum.commands.watch_document.time.sleep", fake_sleep)
+    monkeypatch.setattr("novellum.commands.watch_document.compile_command", fake_compile)
+    monkeypatch.setattr("novellum.commands.watch_document.open_command", fake_open)
+
+    exit_code = main(["watch", "--workspace", "--open", "--interval", "0.01", "--cwd", str(tmp_path)])
+
+    assert exit_code == 0
+    assert compile_calls == ["workspace"]
+    assert open_calls == ["workspace"]
+
+
+def test_watch_command_rejects_workspace_mode_with_stitched_arguments(tmp_path: Path) -> None:
+    """``watch --workspace`` should reject stitched-only arguments."""
+
+    with redirect_stdout(io.StringIO()):
+        main(["init", str(tmp_path)])
+
+    error_output = io.StringIO()
+    with redirect_stderr(error_output):
+        exit_code = main(["watch", "--workspace", "alpha", "--cwd", str(tmp_path)])
+
+    assert exit_code == 1
+    assert "--workspace cannot be combined" in error_output.getvalue()
 
 
 def test_select_command_prints_iteratively_selected_note_ids(tmp_path: Path, monkeypatch) -> None:

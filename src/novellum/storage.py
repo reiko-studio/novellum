@@ -60,12 +60,11 @@ def init_workspace(root: Path) -> Workspace:
     tex_dir.mkdir(parents=True, exist_ok=True)
     templates_dir.mkdir(parents=True, exist_ok=True)
 
-    for note_type in DEFAULT_NOTE_TYPES:
-        (notes_dir / note_type).mkdir(parents=True, exist_ok=True)
-
     config_path = config_dir / CONFIG_FILE
     if not config_path.exists():
         config_path.write_text(_default_config_text(), encoding="utf-8")
+    for note_type in _configured_note_types(tomllib.loads(config_path.read_text(encoding="utf-8"))):
+        (notes_dir / note_type).mkdir(parents=True, exist_ok=True)
 
     for template in DEFAULT_TEMPLATES_DIR.glob("*.tex"):
         destination = templates_dir / template.name
@@ -154,8 +153,17 @@ def load_config(workspace: Workspace) -> dict:
 def get_note_types(workspace: Workspace) -> tuple[str, ...]:
     """Return the configured note types for a workspace."""
 
-    config = load_config(workspace)
-    return tuple(config["workspace"]["note_types"])
+    return _configured_note_types(load_config(workspace))
+
+
+def _configured_note_types(config: dict) -> tuple[str, ...]:
+    note_types = config["workspace"].get("note_types", list(DEFAULT_NOTE_TYPES))
+    if not isinstance(note_types, list) or not all(
+        isinstance(name, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name)
+        for name in note_types
+    ):
+        raise ValueError("workspace.note_types must list simple category names.")
+    return tuple(dict.fromkeys(note_types))
 
 
 def create_note(
@@ -223,6 +231,7 @@ def create_note(
     )
 
     body = load_template(workspace, note_type).format(title=title, id=resolved_id)
+    note_path.parent.mkdir(parents=True, exist_ok=True)
     note_path.write_text(render_note_text(metadata, body), encoding="utf-8")
     return note_path
 

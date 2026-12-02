@@ -68,6 +68,8 @@ The usual rhythm is:
    `graph` exports the resolved network as Mermaid when you want a broader view.
 5. `novellum stitch`, `compile`, and `open` when the loose scraps need to become an actual draft.
    `stitch` can work from explicit references, category flags like `--concepts`, or `--all`.
+   Use `preview` to pick notes and open a live PDF in one step.
+   `watch` can also rebuild the workspace root.
 
 ## Interactive Selection
 
@@ -116,6 +118,8 @@ Start wherever you need:
 * [stitch](stitch.md)
 * [compile](compile.md)
 * [open](open.md)
+* [watch](watch.md)
+* [preview](preview.md)
 * [select](select.md)
 * [log new](log-new.md)
 * [today](today.md)

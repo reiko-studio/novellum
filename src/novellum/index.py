@@ -149,7 +149,13 @@ def find_note(index: NoteIndex, reference: str) -> Note:
         Raised when the reference is missing or ambiguous.
     """
 
+    reference = reference.strip()
     matches = resolve_reference(reference, index.notes_by_id, index.aliases)
+    if not matches:
+        matches = [
+            note_id for note_id, note in index.notes_by_id.items()
+            if note.metadata.title.casefold() == reference.casefold()
+        ]
     if not matches:
         raise LookupError(f"No note found for '{reference}'.")
     if len(matches) > 1:

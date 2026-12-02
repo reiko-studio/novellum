@@ -37,5 +37,8 @@ include-package-data = true
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+novellum = ["templates/*.tex", "tex/*.tex", "tex/*.sty", "bibliography/*.bib"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

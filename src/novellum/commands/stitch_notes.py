@@ -7,7 +7,7 @@ from pathlib import Path
 from novellum.index import find_note, load_index
 from novellum.render import write_stitched_document
 from novellum.selection import select_note_references
-from novellum.storage import find_workspace
+from novellum.storage import find_workspace, get_note_types
 
 
 def stitch_command(
@@ -55,6 +55,10 @@ def stitch_command(
             raise ValueError("Use either explicit note references/category flags or --all, not both.")
         notes = sorted(index.notes_by_id.values(), key=lambda note: note.path)
     else:
+        if selected_types:
+            unknown = set(selected_types) - set(get_note_types(workspace))
+            if unknown:
+                raise ValueError(f"Unknown note types: {', '.join(sorted(unknown))}")
         notes = [find_note(index, reference) for reference in references]
         selected_ids = {note.metadata.id for note in notes}
         for note_type in selected_types:

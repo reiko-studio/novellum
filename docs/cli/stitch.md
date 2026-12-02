@@ -6,7 +6,7 @@ You can:
 
 * pass explicit note references
 * use `--all`
-* stitch whole categories such as `--concepts` or `--proofs`
+* stitch whole categories using repeatable `--type NAME` or shortcuts such as `--concepts`
 * rely on interactive selection
 * set a title
 * choose a custom output path

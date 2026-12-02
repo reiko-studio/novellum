@@ -77,11 +77,23 @@ def _run_fzf(index: NoteIndex, multi: bool) -> list[str] | None:
         print("Warning: fzf not found; falling back to non-interactive mode.", file=sys.stderr)
         return None
 
-    lines = [_render_note_choice(index, note_id) for note_id in sorted(index.notes_by_id)]
+    lines = [
+        _render_note_choice(index, note_id)
+        + "\t" + " ".join(index.notes_by_id[note_id].body.split())[:400]
+        for note_id in sorted(index.notes_by_id)
+    ]
     command = [fzf]
     if multi:
         command.append("-m")
-    command.extend(["--with-nth=2..", *_fzf_ui_options(prompt="note> ")])
+    command.extend([
+        "--delimiter=\t",
+        "--with-nth=1..5",
+        "--preview=printf '%s\\n' {6}",
+        "--preview-window=down:4:wrap:hidden",
+        "--bind=ctrl-p:toggle-preview",
+        "--header=Enter: select | Ctrl-P: excerpt",
+        *_fzf_ui_options(prompt="note> "),
+    ])
 
     result = subprocess.run(
         command,
@@ -101,7 +113,10 @@ def _render_note_choice(index: NoteIndex, note_id: str) -> str:
 
     note = index.notes_by_id[note_id]
     aliases = ", ".join(note.metadata.aliases) if note.metadata.aliases else "-"
-    return "\t".join([note.metadata.id, note.metadata.note_type, note.metadata.title, aliases])
+    tags = ", ".join(note.metadata.tags) or "-"
+    return "\t".join(field.replace("\t", " ") for field in (
+        note.metadata.id, note.metadata.note_type, note.metadata.title, aliases, tags
+    ))
 
 
 def _render_done_choice(selected_count: int) -> str:

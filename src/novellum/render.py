@@ -82,10 +82,10 @@ def render_stitched_document(
     )
 
     current_note_type: str | None = None
-    for index, note in enumerate(notes):
-        if index > 0:
-            lines.extend([r"\clearpage", ""])
+    for note in notes:
         if note.metadata.note_type != current_note_type:
+            if current_note_type is not None:
+                lines.extend([r"\clearpage", ""])
             current_note_type = note.metadata.note_type
             lines.extend(
                 [

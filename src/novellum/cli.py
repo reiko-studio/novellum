@@ -32,6 +32,7 @@ from novellum.commands.show_note import show_command
 from novellum.commands.stitch_notes import stitch_command
 from novellum.commands.tag_note import tag_add_command, tag_remove_command
 from novellum.commands.today import today_command
+from novellum.commands.watch_document import watch_command
 from novellum.output import emit_error_json, json_output_enabled, set_json_output, set_plain_output
 from novellum.storage import DEFAULT_NOTE_TYPES
 
@@ -164,6 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     stitch_parser = subparsers.add_parser("stitch", help="Generate a stitched LaTeX document from notes.")
     stitch_parser.add_argument("references", nargs="*")
     stitch_parser.add_argument("--all", action="store_true", dest="stitch_all")
+    stitch_parser.add_argument("--type", "-t", action="append", default=[], help="Include a configured note type.")
     for note_type in DEFAULT_NOTE_TYPES:
         stitch_parser.add_argument(_STITCH_CATEGORY_FLAGS[note_type], action="store_true", dest=f"stitch_{note_type}")
     stitch_parser.add_argument("--no-interactive", action="store_true")
@@ -178,6 +180,26 @@ def build_parser() -> argparse.ArgumentParser:
     open_parser = subparsers.add_parser("open", help="Open a compiled PDF target in a viewer.")
     open_parser.add_argument("target", nargs="?", default="stitched")
     open_parser.add_argument("--cwd", default=".")
+
+    watch_parser = subparsers.add_parser("watch", help="Watch workspace files and rebuild documents on change.")
+    watch_parser.add_argument("references", nargs="*")
+    watch_parser.add_argument("--all", action="store_true", dest="stitch_all")
+    watch_parser.add_argument("--type", "-t", action="append", default=[], help="Include a configured note type.")
+    for note_type in DEFAULT_NOTE_TYPES:
+        watch_parser.add_argument(_STITCH_CATEGORY_FLAGS[note_type], action="store_true", dest=f"stitch_{note_type}")
+    watch_parser.add_argument("--workspace", action="store_true", dest="watch_workspace")
+    watch_parser.add_argument("--no-interactive", action="store_true")
+    watch_parser.add_argument("--title", default="Novellum Stitch")
+    watch_parser.add_argument("--output", default=None)
+    watch_parser.add_argument("--open", action="store_true", dest="open_pdf")
+    watch_parser.add_argument("--interval", type=float, default=1.0)
+    watch_parser.add_argument("--debounce", type=float, default=0.25)
+    watch_parser.add_argument("--cwd", default=".")
+
+    preview_parser = subparsers.add_parser("preview", help="Pick notes and open a live PDF preview.")
+    preview_parser.add_argument("references", nargs="*", help="Note IDs, aliases, or exact titles.")
+    preview_parser.add_argument("--last", action="store_true", help="Reuse this notebook's last preview selection.")
+    preview_parser.add_argument("--cwd", default=".")
 
     select_parser = subparsers.add_parser("select", help="Interactively choose notes and print their IDs.")
     select_parser.add_argument("--cwd", default=".")
@@ -325,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
             return stitch_command(
                 references=args.references,
                 stitch_all=args.stitch_all,
-                note_types=selected_types,
+                note_types=list(dict.fromkeys([*selected_types, *args.type])),
                 interactive=not args.no_interactive,
                 title=args.title,
                 output_path=output_path,
@@ -335,6 +357,36 @@ def main(argv: list[str] | None = None) -> int:
             return compile_command(target=args.target, cwd=Path(args.cwd))
         if args.command == "open":
             return open_command(target=args.target, cwd=Path(args.cwd))
+        if args.command == "watch":
+            output_path = Path(args.output) if args.output else None
+            selected_types = [
+                note_type
+                for note_type in DEFAULT_NOTE_TYPES
+                if getattr(args, f"stitch_{note_type}", False)
+            ]
+            return watch_command(
+                references=args.references,
+                stitch_all=args.stitch_all,
+                note_types=list(dict.fromkeys([*selected_types, *args.type])),
+                interactive=not args.no_interactive,
+                title=args.title,
+                output_path=output_path,
+                watch_workspace=args.watch_workspace,
+                open_pdf=args.open_pdf,
+                interval=args.interval,
+                debounce=args.debounce,
+                cwd=Path(args.cwd),
+            )
+        if args.command == "preview":
+            if args.last and args.references:
+                raise ValueError("--last cannot be combined with note references.")
+            return watch_command(
+                references=args.references,
+                preview=True,
+                preview_last=args.last,
+                open_pdf=True,
+                cwd=Path(args.cwd),
+            )
         if args.command == "select":
             return select_command(cwd=Path(args.cwd))
         if args.command == "log":

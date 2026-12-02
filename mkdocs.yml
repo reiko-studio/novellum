@@ -1,8 +1,8 @@
 site_name: novellum
 site_description: A CLI-linked LaTeX note system for research logbooks.
 site_url: https://leogabac.github.io/novellum/
-repo_name: leogabac/novellum
-repo_url: https://github.com/leogabac/novellum
+repo_name: reiko-studio/novellum
+repo_url: https://github.com/reiko-studio/novellum
 
 theme:
   name: material
@@ -36,6 +36,8 @@ nav:
       - stitch: cli/stitch.md
       - compile: cli/compile.md
       - open: cli/open.md
+      - watch: cli/watch.md
+      - preview: cli/preview.md
       - select: cli/select.md
       - log new: cli/log-new.md
       - today: cli/today.md
